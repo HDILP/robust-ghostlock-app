@@ -189,6 +189,16 @@ python3 tools/cmp_disasm.py <baseline-binary> build/native/ghostlock
 - **卸载只在当次开机有效。** 模块由 vendor 在开机时重新加载：2026-11-15 16:31 重启后
   `oplus_security_guard` / `oplus_secure_harden` 都在，而 `kernelsu` 不在列表里（KSU 始终靠 exploit
   晚加载）。要跨重启就得靠 KSU 模块或 init 阶段，不要指望 `rmmod` 持久。
+- **晚加载 root 下 Zygisk Next / LSPosed 不生效，不是 ZN 本身坏了。** KSU 是 LKM，开机后才注入；
+  `ksud late-load` 只补跑 `post-fs-data` / `services`，**不会重启 zygote**，所以 ZN 没有接管窗口：
+  `zygiskd64 status` 里 `zygote_states:0`，`/data/adb/modules/zygisksu/log/znctx` 与 `modules_info`
+  停在最后一次成功注入的开机（2026-11-22 17:06 是样本，那次的 dmesg 里有 `stop` → 框架重启 →
+  `zn-daemon64` → `loaded zygisk_lsposed`）。补法是
+  `su -c 'ksud post-fs-data; ksud services; setprop ctl.restart zygote'`：只重启 zygote，别用
+  `stop`/`start`（SurfaceFlinger 和桌面一起重启），更别用 `ksud soft-reboot`（卸掉 LKM，root 直接没）。
+  app 里对应 run 成功后的「让模块生效」入口（`ZygoteReload`，见
+  `docs/analysis/zygote-reload-action.md`）；LSPosed 有 `system` 作用域模块时先禁掉，否则重启 zygote
+  容易把 `system_server` 拖进崩循环。
 - **地址对 uid 0 也是关的**：`/proc/modules` 的模块基址全是 `0x0`，`/proc/kallsyms` 的模块符号
   地址也全是 `0x0`，`/vendor/lib/modules` 与 `/sys/module/*/sections/*` 只有 root 能读。要拿到
   厂商模块就在 root shell 里 `cp` 出来，不要在用户态找基址。
