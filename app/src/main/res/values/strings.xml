@@ -426,4 +426,12 @@
     <string name="run_status_failed">Root not obtained</string>
     <string name="run_notif_open_manager">Open KernelSU manager</string>
     <string name="run_notif_manager_missing">KernelSU manager is not installed or has no launch screen.</string>
+    <string name="zygote_reload_action">Apply KernelSU modules</string>
+    <string name="zygote_reload_summary">Replay the module stages, then restart zygote only: every app reopens once, the phone does not reboot.</string>
+    <string name="zygote_reload_title">Restart zygote?</string>
+    <string name="zygote_reload_message">KernelSU was loaded after boot, so zygote never saw Zygisk Next. This replays the post-fs-data and services stages through su, then restarts zygote alone so those modules can attach. Every app, including this one, closes and reopens once. The phone does not reboot, and the KernelSU module stays loaded.</string>
+    <string name="zygote_reload_confirm">Restart zygote</string>
+    <string name="zygote_reload_running">Restarting zygote…</string>
+    <string name="zygote_reload_started">Reload issued; zygote restarts in a moment</string>
+    <string name="zygote_reload_failed_toast">Reload failed; see the log</string>
 </resources>

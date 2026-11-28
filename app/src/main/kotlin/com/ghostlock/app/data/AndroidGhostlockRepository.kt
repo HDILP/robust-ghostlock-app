@@ -41,6 +41,7 @@ import com.ghostlock.app.domain.model.StrideCandidateOption
 import com.ghostlock.app.domain.model.StrideProbe
 import com.ghostlock.app.domain.model.UserProfileFile
 import com.ghostlock.app.domain.model.VrKoMode
+import com.ghostlock.app.domain.model.ZygoteReloadOutcome
 import com.ghostlock.app.domain.repository.GhostlockRepository
 import com.ghostlock.app.domain.repository.ProfileConfigController
 import com.ghostlock.app.shizuku.ShizukuExploitRunner
@@ -1177,6 +1178,43 @@ class AndroidGhostlockRepository(context: Context) : GhostlockRepository {
             log("<k> runtime profile written: profile.conf/profile.bin")
         }
     }
+
+    /**
+     * Post-run "apply KernelSU modules": replay `post-fs-data` / `services`
+     * through KSU's own `su`, then restart zygote alone, so zygote-hooking
+     * modules get a zygote that started after the module was loaded.
+     *
+     * Not part of the run: restarting zygote inside it would kill the app
+     * before `DFRC` reaches it, and the run's own root shell loses
+     * `/proc/modules`, `/data/adb` and the property service at the module's
+     * `setenforce(true)`. `u:r:ksu:s0` keeps that access, which is why the
+     * command goes through `su` and asks the manager for the grant.
+     */
+    override suspend fun reloadZygote(onLog: (String) -> Unit): ZygoteReloadOutcome =
+        withContext(Dispatchers.IO) {
+            val su = ZygoteReload.suCandidates
+                .map { File(it) }
+                .firstOrNull { it.isFile && it.canExecute() }
+            if (su == null) {
+                onLog("<k> zygote-reload: no usable su; grant GhostLock root in the manager and retry")
+                return@withContext ZygoteReloadOutcome(false, "no-su")
+            }
+            val ksud = ZygoteReload.ksudCandidates(filesDir)
+                .firstOrNull { it.isFile && it.canExecute() }
+            if (ksud == null) {
+                onLog("<k> zygote-reload: no ksud (neither /data/adb/ksu/bin/ksud nor the staged copy)")
+                return@withContext ZygoteReloadOutcome(false, "no-ksud")
+            }
+            onLog("<k> zygote-reload: su=${su.path} ksud=${ksud.path}")
+            onLog("<k> zygote-reload: waiting for the manager's su grant")
+            val code = runProcess(
+                ProcessBuilder(ZygoteReload.argv(su.path, ksud.path)).redirectErrorStream(true),
+                onLog = { line -> if (line.isNotBlank()) onLog("<k> $line") },
+                timeoutSeconds = ZygoteReload.TimeoutSeconds,
+            )
+            onLog("<k> zygote-reload: su exit=$code")
+            ZygoteReloadOutcome(code == 0, "exit=$code")
+        }
 
     override fun requestShizukuPermission() = shizukuRunner.requestPermission()
 

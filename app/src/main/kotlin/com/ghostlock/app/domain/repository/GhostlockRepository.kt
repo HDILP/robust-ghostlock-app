@@ -18,6 +18,7 @@ import com.ghostlock.app.domain.model.RootManagerCandidate
 import com.ghostlock.app.domain.model.StrideProbe
 import com.ghostlock.app.domain.model.UserProfileFile
 import com.ghostlock.app.domain.model.VrKoMode
+import com.ghostlock.app.domain.model.ZygoteReloadOutcome
 
 interface GhostlockRepository {
     suspend fun snapshot(): KernelSnapshot
@@ -225,6 +226,15 @@ interface GhostlockRepository {
     suspend fun runExploit(pair: CpuPair, onLog: (String) -> Unit): Int
 
     suspend fun runExploitWithShizuku(pair: CpuPair, onLog: (String) -> Unit): Int
+
+    /**
+     * Post-run: replay KernelSU's `post-fs-data` / `services` through its own
+     * `su`, then restart zygote alone, so modules that hook zygote (Zygisk Next,
+     * LSPosed) get a zygote that started after the module was loaded. The
+     * manager's grant prompt is part of the flow. Blocking: call from IO.
+     */
+    suspend fun reloadZygote(onLog: (String) -> Unit = {}): ZygoteReloadOutcome =
+        ZygoteReloadOutcome(false, "unsupported")
 
     /**
      * Run-start pre-flight (class 1 of the 2026-11-07 exit audit): anchor slot

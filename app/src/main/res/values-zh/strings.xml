@@ -425,4 +425,12 @@
     <string name="run_status_failed">未获得 root</string>
     <string name="run_notif_open_manager">打开 KernelSU 管理器</string>
     <string name="run_notif_manager_missing">未找到 KernelSU 管理器，或它没有启动界面。</string>
+    <string name="zygote_reload_action">让模块生效</string>
+    <string name="zygote_reload_summary">补跑模块阶段后只重启 zygote：所有应用会重开一次，手机不重启。</string>
+    <string name="zygote_reload_title">重启 zygote？</string>
+    <string name="zygote_reload_message">KernelSU 是开机后才加载的，zygote 从没见到 Zygisk Next。这里会通过 su 补跑 post-fs-data 与 services，然后只重启 zygote，让这些模块能接管。所有应用（包括本应用）会重开一次，手机不会重启，KernelSU 模块也仍然在。</string>
+    <string name="zygote_reload_confirm">重启 zygote</string>
+    <string name="zygote_reload_running">正在重启 zygote…</string>
+    <string name="zygote_reload_started">已发起重载，zygote 稍后重启</string>
+    <string name="zygote_reload_failed_toast">重载失败，详见日志</string>
 </resources>

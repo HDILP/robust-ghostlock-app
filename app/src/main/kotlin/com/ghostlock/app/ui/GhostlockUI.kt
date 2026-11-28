@@ -127,6 +127,12 @@ data class GhostlockUiState(
     val running: Boolean = false,
     /** The last run's terminal status, shown in the sheet footer. */
     val runStatus: RunStatus = RunStatus.Idle,
+    /**
+     * The post-run "apply KernelSU modules" action is in flight. It restarts
+     * zygote, so every app is about to be killed; the flag only keeps the
+     * entry from being tapped twice.
+     */
+    val zygoteReloadRunning: Boolean = false,
     val cpuPairLabels: List<String> = emptyList(),
     val cpuPairIndex: Int = 0,
     /** CPU pair from the resolved profile when it differs from the device pick. */
@@ -229,7 +235,7 @@ data class GhostlockUiState(
     val legacyCleanupConfirm: Boolean = false,
 )
 
-enum class DialogType { NONE, LIST, INPUT, CONFIRM, NOTICE, NOTIFICATION_PERMISSION }
+enum class DialogType { NONE, LIST, INPUT, CONFIRM, NOTICE, NOTIFICATION_PERMISSION, ZYGOTE_RELOAD }
 
 /** The last attack run's state; the run-status notification mirrors it. */
 enum class RunStatus { Idle, Running, Success, Failure }
@@ -279,6 +285,9 @@ interface GhostlockActions {
     fun onShizukuChanged(enabled: Boolean)
     fun onOpenManagerPicker()
     fun onOpenManager()
+
+    /** Post-run: ask, then replay the KSU stages and restart zygote. */
+    fun onReloadZygote()
     fun onDialogItemSelected(index: Int)
     fun onDialogInputChange(value: String)
     fun onDialogConfirm(value: String)
@@ -619,6 +628,27 @@ private fun GhostlockExecutionSheet(
                         onClick = actions::onOpenManager,
                     )
                 }
+                /* The run leaves zygote as it was at boot, so Zygisk modules
+                 * only start working once zygote is restarted in the ksu
+                 * domain. That needs the manager's su grant, so it stays an
+                 * explicit step with its own consequence spelled out. */
+                if (state.runStatus == RunStatus.Success) {
+                    TextButton(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
+                        text = stringResource(
+                            if (state.zygoteReloadRunning) {
+                                R.string.zygote_reload_running
+                            } else {
+                                R.string.zygote_reload_action
+                            },
+                        ),
+                        enabled = !state.zygoteReloadRunning,
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        onClick = actions::onReloadZygote,
+                    )
+                }
             }
         },
     )
@@ -830,6 +860,33 @@ private fun GhostlockDialog(
                         TextButton(
                             modifier = Modifier.weight(1f),
                             text = stringResource(R.string.run_notif_permission_allow),
+                            colors = ButtonDefaults.textButtonColorsPrimary(),
+                            onClick = { actions.onDialogConfirm("") },
+                        )
+                    }
+                }
+
+                DialogType.ZYGOTE_RELOAD -> {
+                    Text(
+                        text = stringResource(state.dialogMessageRes),
+                        modifier = Modifier.fillMaxWidth(),
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 16.dp),
+                    ) {
+                        TextButton(
+                            modifier = Modifier.weight(1f),
+                            text = stringResource(R.string.cancel),
+                            onClick = actions::onDialogDismiss,
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        TextButton(
+                            modifier = Modifier.weight(1f),
+                            text = stringResource(R.string.zygote_reload_confirm),
                             colors = ButtonDefaults.textButtonColorsPrimary(),
                             onClick = { actions.onDialogConfirm("") },
                         )
@@ -1175,6 +1232,19 @@ private fun MainContent(
                 onBlockedClick = actions::onProfileInvalid,
                 modifier = Modifier.fillMaxWidth(),
             )
+        }
+        /* Kept on the home as well as in the run sheet: the sheet is dismissible,
+         * and the action is only useful while this boot still has root. */
+        if (state.runStatus == RunStatus.Success) {
+            item(key = "zygote-reload") {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    ArrowPreference(
+                        title = stringResource(R.string.zygote_reload_action),
+                        summary = stringResource(R.string.zygote_reload_summary),
+                        onClick = actions::onReloadZygote,
+                    )
+                }
+            }
         }
         /* The one-time legacy cleanup sits below the primary action, so it can
          * never push the run button off a fresh screen. */

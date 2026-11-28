@@ -1308,6 +1308,73 @@ class GhostlockViewModel(
         }
     }
 
+    /**
+     * The post-run "apply KernelSU modules" entry. Confirms first: the action
+     * restarts zygote, and every app — this one included — is killed by it.
+     */
+    fun onReloadZygote() {
+        if (running || mutableState.value.zygoteReloadRunning) return
+        mutableState.update {
+            it.copy(
+                dialogVisible = true,
+                dialogType = DialogType.ZYGOTE_RELOAD,
+                dialogTitleRes = R.string.zygote_reload_title,
+                dialogMessageRes = R.string.zygote_reload_message,
+                dialogMessage = "",
+                dialogItems = emptyList(),
+                dialogItemResIds = emptyList(),
+                dialogLeadingResId = null,
+                dialogCurrentItemIndex = -1,
+                dialogExportLog = false,
+                dialogDocUrl = null,
+                dialogLayerNotice = null,
+            )
+        }
+    }
+
+    /**
+     * Replays the KernelSU stages through its `su` and restarts zygote alone.
+     * Nothing here touches the run's own chain: it is the one root action the
+     * app can still take after the module's `setenforce(true)` has closed the
+     * run's root shell.
+     */
+    private fun performZygoteReload() {
+        if (running || mutableState.value.zygoteReloadRunning) return
+        viewModelScope.launch {
+            mutableState.update {
+                it.copy(zygoteReloadRunning = true, executionSheetVisible = true, executionSheetDismissible = true)
+            }
+            send(GhostlockEffect.KeepScreenAwake(true))
+            appendLog("<k> zygote-reload: start (KernelSU stages, then zygote restart)")
+            val outcome = try {
+                withContext(Dispatchers.IO) { repository.reloadZygote(::appendLog) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                appendLog("<k> zygote-reload: failed (${error.message ?: "exception"})")
+                null
+            }
+            appendLog(
+                if (outcome?.ok == true) {
+                    "<k> zygote-reload: zygote restarts in a moment"
+                } else {
+                    "<k> zygote-reload: failed (${outcome?.detail ?: "exception"})"
+                },
+            )
+            send(
+                GhostlockEffect.Toast(
+                    if (outcome?.ok == true) {
+                        R.string.zygote_reload_started
+                    } else {
+                        R.string.zygote_reload_failed_toast
+                    },
+                ),
+            )
+            mutableState.update { it.copy(zygoteReloadRunning = false) }
+            send(GhostlockEffect.KeepScreenAwake(false))
+        }
+    }
+
     private fun showPreflightNotice(failure: PreflightFailure) {
         val title: Int
         val message: Int
@@ -1644,6 +1711,8 @@ class GhostlockViewModel(
             dialogType == DialogType.CONFIRM -> toggleShizuku(true)
             dialogType == DialogType.NOTIFICATION_PERMISSION ->
                 send(GhostlockEffect.RequestNotificationPermission)
+
+            dialogType == DialogType.ZYGOTE_RELOAD -> performZygoteReload()
 
             else -> Unit
         }

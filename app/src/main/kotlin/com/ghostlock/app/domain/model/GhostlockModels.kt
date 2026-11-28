@@ -512,3 +512,13 @@ sealed interface ParseResult {
 
     data class Failed(val code: Int, val reason: String? = null) : ParseResult
 }
+
+/**
+ * Result of the post-run "apply KernelSU modules" action: the stage replay and
+ * the zygote restart. [detail] is a short machine-ish cause (`no-su`,
+ * `no-ksud`, `exit=N`) that the run log keeps beside the user-facing message.
+ */
+data class ZygoteReloadOutcome(
+    val ok: Boolean,
+    val detail: String,
+)
