@@ -28,9 +28,12 @@ domain, after the enforcing flip.**
 
 One explicit action on the app side, never automatic:
 
-1. The run-log sheet shows `让模块生效` next to the verdict when the last run reached root
-   (`RunStatus.Success`); the home shows the same entry as a card so it stays reachable after the
-   sheet is closed.
+1. The run-log sheet shows `让模块生效` next to the verdict after **any** finished run, and the home
+   shows the same entry as a card so it stays reachable after the sheet is closed. Not only a
+   "success": the run verdict reads `/proc/modules` after the enforcing flip and is known to report
+   failure on a run that did get root (`docs/analysis/device-gates/oplus-5.10.226-ksu-2026-11-15.md`),
+   so gating on it would hide the action exactly when it is needed. The action probes for `su` and
+   reports its own failure.
 2. Tapping asks for confirmation (a new `DialogType.ZYGOTE_RELOAD`), because every app — including
    this one — is killed by the restart.
 3. The repository runs, through KernelSU's `su`:
@@ -68,7 +71,7 @@ reach it. The app's `su` path enters `u:r:ksu:s0`, which is the domain that surv
 - `./gradlew :app:testDebugUnitTest --tests '*ZygoteReloadTest'` (needs an Android SDK; run on CI or
   a machine with the SDK).
 - CI `:app:assembleRelease` is the compile gate.
-- Device: after a successful run, tap the action; expect `post-fs-data rc=…`, `services rc=…`,
+- Device: after a run, tap the action; expect `post-fs-data rc=…`, `services rc=…`,
   `zygote-restart rc=…`, one restart of every app, and then
   `/data/adb/modules/zygisksu/bin/zygiskd64 status` showing `zygote_states:1`.
 

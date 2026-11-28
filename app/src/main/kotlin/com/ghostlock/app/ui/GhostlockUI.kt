@@ -630,9 +630,11 @@ private fun GhostlockExecutionSheet(
                 }
                 /* The run leaves zygote as it was at boot, so Zygisk modules
                  * only start working once zygote is restarted in the ksu
-                 * domain. That needs the manager's su grant, so it stays an
-                 * explicit step with its own consequence spelled out. */
-                if (state.runStatus == RunStatus.Success) {
+                 * domain. Offered after any finished run, not only a "success":
+                 * the run verdict reads /proc/modules after the enforcing flip
+                 * and is known to report failure on a run that did get root.
+                 * The action probes for su and reports its own failure. */
+                if (state.runStatus != RunStatus.Idle) {
                     TextButton(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1234,8 +1236,9 @@ private fun MainContent(
             )
         }
         /* Kept on the home as well as in the run sheet: the sheet is dismissible,
-         * and the action is only useful while this boot still has root. */
-        if (state.runStatus == RunStatus.Success) {
+         * and the action is only useful while this boot still has root. Shown
+         * after a failed verdict too — that verdict is the known false negative. */
+        if (state.runStatus != RunStatus.Idle) {
             item(key = "zygote-reload") {
                 Card(modifier = Modifier.fillMaxWidth()) {
                     ArrowPreference(
